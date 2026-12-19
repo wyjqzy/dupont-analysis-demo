@@ -23,19 +23,13 @@ from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-# 全局字体
-_CJK = ["Noto Sans CJK SC", "WenQuanYi Zen Hei", "Source Han Sans SC", "SimHei", "Microsoft YaHei", "PingFang SC", "Heiti SC"]
-_avail = {f.name for f in matplotlib.font_manager.fontManager.ttflist}
-matplotlib.rcParams["font.sans-serif"] = [f for f in _CJK if f in _avail] + ["DejaVu Sans"]
+# 只保留这一处字体设置
+matplotlib.rcParams["font.sans-serif"] = ["Microsoft YaHei"]
 matplotlib.rcParams["axes.unicode_minus"] = False
 matplotlib.rcParams["figure.facecolor"] = "white"
 
-from matplotlib.font_manager import FontProperties
-# 全局字体
-matplotlib.rcParams['font.sans-serif'] = ['Microsoft YaHei']
-matplotlib.rcParams['axes.unicode_minus'] = False
-matplotlib.rcParams["figure.facecolor"] = "white"
-font_kw = {}
+
+font_kw = dict(family="Microsoft YaHei")
 
 
 C_NAVY, C_BLUE, C_LBLUE = "#1F3864", "#2E75B6", "#9DC3E6"
@@ -43,6 +37,7 @@ C_ORANGE, C_GREEN, C_GREY = "#C55A11", "#548235", "#595959"
 C_RED = "#C00000"
 
 st.set_page_config(page_title="上市公司杜邦分析可视化", page_icon="📊", layout="wide")
+
 
 
 # ----------------------------------------------------------------------------
@@ -142,14 +137,14 @@ def fig_tree(d: pd.DataFrame, name: str, idx: int = -1) -> plt.Figure:
         ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.02,rounding_size=0.12",
                                     linewidth=1.4, edgecolor=ec, facecolor=fc, zorder=3))
         cx = x + w / 2
-        ax.text(cx, y + h - 0.26, title, ha="center", va="top", fontsize=fs - 1,
-                color=C_NAVY, fontweight="bold", zorder=4, **font_kw)
+        ax.text(cx, y - 0.26, title, ha="center", va="top", fontsize=fs - 1,
+                color=C_NAVY, fontweight="bold", zorder=4, fontfamily="Microsoft YaHei")
         if value:
             ax.text(cx, y + h * 0.40, value, ha="center", va="center", fontsize=fs + 4,
-                    color=C_NAVY, fontweight="bold", zorder=4, **font_kw)
+                    color=C_NAVY, fontweight="bold", zorder=4, fontfamily="Microsoft YaHei")
         if sub:
             ax.text(cx, y + 0.12, sub, ha="center", va="bottom", fontsize=fs - 2.5,
-                    color=C_GREY, zorder=4, **font_kw)
+                    color=C_GREY, zorder=4, fontfamily="Microsoft YaHei")
 
 
     def arrow(p1, p2):
