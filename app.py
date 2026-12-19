@@ -30,6 +30,14 @@ matplotlib.rcParams["font.sans-serif"] = [f for f in _CJK if f in _avail] + ["De
 matplotlib.rcParams["axes.unicode_minus"] = False
 matplotlib.rcParams["figure.facecolor"] = "white"
 
+from matplotlib.font_manager import FontProperties
+# 全局字体
+matplotlib.rcParams['font.sans-serif'] = ['Microsoft YaHei']
+matplotlib.rcParams['axes.unicode_minus'] = False
+matplotlib.rcParams["figure.facecolor"] = "white"
+font_kw = {}
+
+
 C_NAVY, C_BLUE, C_LBLUE = "#1F3864", "#2E75B6", "#9DC3E6"
 C_ORANGE, C_GREEN, C_GREY = "#C55A11", "#548235", "#595959"
 C_RED = "#C00000"
@@ -132,21 +140,21 @@ def fig_tree(d: pd.DataFrame, name: str, idx: int = -1) -> plt.Figure:
 
     def box(x, y, w, h, title, value="", sub="", fc="#EAF1F8", ec=C_BLUE, fs=11):
         ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.02,rounding_size=0.12",
-                                     linewidth=1.4, edgecolor=ec, facecolor=fc, zorder=3))
+                                    linewidth=1.4, edgecolor=ec, facecolor=fc, zorder=3))
         cx = x + w / 2
         ax.text(cx, y + h - 0.26, title, ha="center", va="top", fontsize=fs - 1,
-                color=C_NAVY, fontweight="bold", zorder=4)
+                color=C_NAVY, fontweight="bold", zorder=4, **font_kw)
         if value:
             ax.text(cx, y + h * 0.40, value, ha="center", va="center", fontsize=fs + 4,
-                    color=C_NAVY, fontweight="bold", zorder=4)
+                    color=C_NAVY, fontweight="bold", zorder=4, **font_kw)
         if sub:
             ax.text(cx, y + 0.12, sub, ha="center", va="bottom", fontsize=fs - 2.5,
-                    color=C_GREY, zorder=4)
+                    color=C_GREY, zorder=4, **font_kw)
+
 
     def arrow(p1, p2):
         ax.add_patch(FancyArrowPatch(p1, p2, arrowstyle="-|>", mutation_scale=13,
-                                     linewidth=1.2, color="#8EA9C1", zorder=2,
-                                     shrinkA=1, shrinkB=3))
+                                     linewidth=1.2, color="#8EA9C1", shrinkA=1, shrinkB=3))
 
     # 右侧 ROE 结果框
     box(9.35, 2.15, 2.55, 1.95, "净资产收益率（ROE）", f"{r['roe']:.2f}%",
@@ -171,15 +179,18 @@ def fig_tree(d: pd.DataFrame, name: str, idx: int = -1) -> plt.Figure:
 
     for i in range(3):
         arrow((fx + fw, ys[i] + fh / 2), (9.35, 3.25))
+
     for i in range(2):
         y = ys[i] + (ys[i + 1] - ys[i] - fh) / 2
         ax.text(fx + fw / 2, y, "×", ha="center", va="center", fontsize=15,
-                color="#8EA9C1", zorder=5)
+                color="#8EA9C1", zorder=5, **font_kw)
 
     ax.set_title(f"{name} 杜邦分析分解图 · {year_label}", fontsize=15,
-                 fontweight="bold", color=C_NAVY, loc="left", pad=10)
-    fig.tight_layout()
+                 fontweight="bold", color=C_NAVY, loc="left", pad=10, **font_kw)
+    fig.subplots_adjust(left=0.05, right=0.98, top=0.92, bottom=0.05)
     return fig
+
+
 
 
 def fig_trend(d: pd.DataFrame, name: str, show_years: int) -> go.Figure:
@@ -274,35 +285,44 @@ def report_text(d: pd.DataFrame, idx: int = -1, name: str = "") -> str:
     r = d.iloc[idx]
     lines = [f"**{name} {int(r['year'])}年报 杜邦诊断**", ""]
 
+    # 因子等级
     mv = "强" if r["npm"] >= 25 else ("中等" if r["npm"] >= 10 else "偏弱")
-    tv = "快" if r["tat"] >= 1.0 else ("中等" if r["tat"] >= 0.5 else "慢")
-    lv = "偏高" if r["em"] >= 2.5 else ("适中" if r["em"] >= 1.6 else "偏低")
+    tv = "快" if r["tat"] >= 0.8 else ("中等" if r["tat"] >= 0.4 else "慢")
+    lv = "偏高" if r["em"] >= 2 else ("适中" if r["em"] >= 1.5 else "偏低")
 
-    if r["npm"] >= 25 and r["tat"] < 1.0:
+    if r["npm"] >= 25 and r["tat"] < 0.8:
         mode = "高毛利、低周转的品牌型盈利模式"
-    elif r["npm"] < 25 and r["tat"] >= 1.0:
+    elif r["npm"] < 25 and r["tat"] >= 0.8:
         mode = "低毛利、高周转的效率型盈利模式"
+    elif r["em"] >= 2:
+        mode = "依靠杠杆拉动的负债驱动模式"
     else:
-        mode = "盈利与效率相对均衡的经营模式"
+        mode = "盈利、周转、杠杆相对均衡的模式"
 
-    lines += [
-        f"**1. ROE 为 {r['roe']:.2f}%，由【销售净利率 {r['npm']:.2f}%（{mv}）、总资产周转率 {r['tat']:.2f} 次（{tv}）、权益乘数 {r['em']:.2f} 倍（杠杆{lv}）】三因子构成，**",
-        f"属于 {mode}。"
-    ]
+    lines.append(
+        f"1. ROE 为 {r['roe']:.2f}%，由【销售净利率 {r['npm']:.2f}%（{mv}）、总资产周转率 {r['tat']:.3f} 次（{tv}）、权益乘数 {r['em']:.2f} 倍（杠杆{lv}）】三因子构成，属于{mode}。"
+    )
 
-    # 安全读取变动列，不存在就跳过
-    need_cols = {"d_roe", "d_npm", "d_tat", "d_em", "gap", "roe_report"}
+    # 判断连环替代贡献列是否存在
+    need_cols = {"d_roe", "c_npm", "c_tat", "c_em", "roe_report", "gap"}
     if idx != 0 and need_cols.issubset(d.columns):
-        parts = {"销售净利率": r["d_npm"], "总资产周转率": r["d_tat"], "权益乘数": r["d_em"]}
-        main = max(parts, key=lambda k: abs(parts[k]))
+        c_dict = {
+            "销售净利率贡献": r["c_npm"],
+            "总资产周转率贡献": r["c_tat"],
+            "权益乘数贡献": r["c_em"]
+        }
+        main_factor = max(c_dict, key=lambda k: abs(c_dict[k]))
         direction = "上升" if r["d_roe"] >= 0 else "下降"
-        detail = "，".join(f"{k}:{v:+.2f}pct" for k, v in parts.items())
-        lines += [
-            "",
-            f"**2. ROE 较上年{direction} {abs(r['d_roe']):.2f} 个百分点（{detail}），变动的主导因素是 {main}。**",
+        detail = (f"销售净利率贡献:{r['c_npm']:.2f}pct，"
+                  f"总资产周转率贡献:{r['c_tat']:.2f}pct，"
+                  f"权益乘数贡献:{r['c_em']:.2f}pct")
+
+        lines.append(
+            f"2. ROE 较上年{direction} {abs(r['d_roe']):.2f} 个百分点（{detail}），变动的主导因素是 {main_factor}。"
             f"披露 ROE {r['roe_report']:.2f}%，与杜邦口径相差 {r['gap']:+.2f}pct。差异主要来自平均余额口径与少数股东权益处理。"
-        ]
+        )
     return "\n".join(lines)
+
 
 
 # ----------------------------------------------------------------------------
