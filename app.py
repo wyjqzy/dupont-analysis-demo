@@ -23,11 +23,8 @@ from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-# ----------------------------------------------------------------------------
-# 0. 全局样式 / 中文字体 / 配色（与原 Notebook 保持一致）
-# ----------------------------------------------------------------------------
-_CJK = ["Noto Sans CJK SC", "Microsoft YaHei", "SimHei", "PingFang SC",
-        "Heiti SC", "Source Han Sans SC", "WenQuanYi Zen Hei"]
+# 全局字体
+_CJK = ["Noto Sans CJK SC", "WenQuanYi Zen Hei", "Source Han Sans SC", "SimHei", "Microsoft YaHei", "PingFang SC", "Heiti SC"]
 _avail = {f.name for f in matplotlib.font_manager.fontManager.ttflist}
 matplotlib.rcParams["font.sans-serif"] = [f for f in _CJK if f in _avail] + ["DejaVu Sans"]
 matplotlib.rcParams["axes.unicode_minus"] = False
@@ -102,16 +99,22 @@ def get_company_name(code: str) -> str:
 # ----------------------------------------------------------------------------
 def calc_dupont(d: pd.DataFrame) -> pd.DataFrame:
     d = d.copy()
-    d["equity_ratio"] = 100 - d["debt_ratio"]          # 股东权益 / 总资产 (%)
-    d["em"] = 100 / d["equity_ratio"]                  # 权益乘数（倍）
-    d["roe"] = d["npm"] * d["tat"] * d["em"]           # 杜邦口径 ROE (%)
-    d["gap"] = d["roe"] - d["roe_report"]              # 与披露 ROE 差异
+    d["equity_ratio"] = 100 - d["debt_ratio"]
+    d["em"] = 100 / d["equity_ratio"]
+    d["roe"] = d["npm"] * d["tat"] * d["em"]
+    d["gap"] = d["roe"] - d["roe_report"]
 
-    # 连环替代法：顺序 净利率 -> 周转率 -> 权益乘数
+    # 连环替代
     d["d_roe"] = d["roe"].diff()
     d["c_npm"] = (d["npm"] - d["npm"].shift()) * d["tat"].shift() * d["em"].shift()
     d["c_tat"] = d["npm"] * (d["tat"] - d["tat"].shift()) * d["em"].shift()
     d["c_em"] = d["npm"] * d["tat"] * (d["em"] - d["em"].shift())
+
+    # 同比变动（用 d，并且放在 return 前面）
+    d["d_npm"] = d["npm"].diff()
+    d["d_tat"] = d["tat"].diff()
+    d["d_em"] = d["em"].diff()
+
     return d
 
 
@@ -267,6 +270,40 @@ def fig_contrib(d: pd.DataFrame, name: str, show_years: int) -> go.Figure:
     fig.add_hline(y=0, line_color="#888888", line_width=1)
     return fig
 
+def report_text(d: pd.DataFrame, idx: int = -1, name: str = "") -> str:
+    r = d.iloc[idx]
+    lines = [f"**{name} {int(r['year'])}年报 杜邦诊断**", ""]
+
+    mv = "强" if r["npm"] >= 25 else ("中等" if r["npm"] >= 10 else "偏弱")
+    tv = "快" if r["tat"] >= 1.0 else ("中等" if r["tat"] >= 0.5 else "慢")
+    lv = "偏高" if r["em"] >= 2.5 else ("适中" if r["em"] >= 1.6 else "偏低")
+
+    if r["npm"] >= 25 and r["tat"] < 1.0:
+        mode = "高毛利、低周转的品牌型盈利模式"
+    elif r["npm"] < 25 and r["tat"] >= 1.0:
+        mode = "低毛利、高周转的效率型盈利模式"
+    else:
+        mode = "盈利与效率相对均衡的经营模式"
+
+    lines += [
+        f"**1. ROE 为 {r['roe']:.2f}%，由【销售净利率 {r['npm']:.2f}%（{mv}）、总资产周转率 {r['tat']:.2f} 次（{tv}）、权益乘数 {r['em']:.2f} 倍（杠杆{lv}）】三因子构成，**",
+        f"属于 {mode}。"
+    ]
+
+    # 安全读取变动列，不存在就跳过
+    need_cols = {"d_roe", "d_npm", "d_tat", "d_em", "gap", "roe_report"}
+    if idx != 0 and need_cols.issubset(d.columns):
+        parts = {"销售净利率": r["d_npm"], "总资产周转率": r["d_tat"], "权益乘数": r["d_em"]}
+        main = max(parts, key=lambda k: abs(parts[k]))
+        direction = "上升" if r["d_roe"] >= 0 else "下降"
+        detail = "，".join(f"{k}:{v:+.2f}pct" for k, v in parts.items())
+        lines += [
+            "",
+            f"**2. ROE 较上年{direction} {abs(r['d_roe']):.2f} 个百分点（{detail}），变动的主导因素是 {main}。**",
+            f"披露 ROE {r['roe_report']:.2f}%，与杜邦口径相差 {r['gap']:+.2f}pct。差异主要来自平均余额口径与少数股东权益处理。"
+        ]
+    return "\n".join(lines)
+
 
 # ----------------------------------------------------------------------------
 # 4. 页面
@@ -323,8 +360,8 @@ def main():
     c4.metric("权益乘数", f"{last['em']:.3f} 倍")
     st.caption(f"标的：{name}（{code}） · 数据区间 {int(df['year'].min())}–{int(df['year'].max())} · 最新年报 {int(last['year'])}A")
 
-    tab1, tab2, tab3, tab4, tab5 = st.tabs(
-        ["🌳 杜邦分解树", "📈 因子趋势", "💧 ROE 变动瀑布", "🧱 因子贡献堆积", "📋 指标明细"])
+    tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs(
+    ["🌳 杜邦分解树", "📈 因子趋势", "💧 ROE 变动瀑布", "🧱 因子贡献堆积", "📄 指标明细", "📋 自动诊断结论"])
 
     with tab1:
         st.pyplot(fig_tree(df, name))
@@ -348,6 +385,9 @@ def main():
             "debt_ratio": "资产负债率(%)", "assets": "总资产(亿元)"})
         st.dataframe(table.round(2).set_index("年份"), use_container_width=True)
         st.caption("说明：杜邦口径 ROE = 销售净利率 × 总资产周转率 × 权益乘数；与披露 ROE 的差异来自四舍五入与口径。")
+        
+    with tab6:
+        st.markdown(report_text(df, idx=-1, name=name))
 
 
 if __name__ == "__main__":
