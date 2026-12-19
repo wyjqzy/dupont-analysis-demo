@@ -23,13 +23,43 @@ from matplotlib.patches import FancyBboxPatch, FancyArrowPatch
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
-# 只保留这一处字体设置
-matplotlib.rcParams["font.sans-serif"] = ["Microsoft YaHei"]
-matplotlib.rcParams["axes.unicode_minus"] = False
-matplotlib.rcParams["figure.facecolor"] = "white"
+# ----------------------------------------------------------------------------
+# 字体自动探测（解决中文字体变成方框的问题）
+# ----------------------------------------------------------------------------
+from matplotlib import font_manager
 
+def setup_chinese_font():
+    candidates = [
+        "Microsoft YaHei", "SimHei", "SimSun",               # Windows
+        "PingFang SC", "Hiragino Sans GB", "STHeiti",        # macOS
+        "WenQuanYi Micro Hei", "WenQuanYi Zen Hei",          # Linux 文泉驿
+        "Noto Sans CJK SC", "Noto Sans SC", "Noto Sans CJK JP", # Noto
+        "Source Han Sans SC", "Source Han Sans CN",          # 思源黑体
+        "Droid Sans Fallback",
+    ]
+    # 当前环境已注册的所有字体名
+    available = {f.name for f in font_manager.fontManager.ttflist}
+    chosen = next((c for c in candidates if c in available), None)
 
-font_kw = dict(family="Microsoft YaHei")
+    # 如果列表没匹配上，再模糊查找含中文/黑体/Noto的字体
+    if chosen is None:
+        for f in font_manager.fontManager.ttflist:
+            low = f.name.lower()
+            if any(k in low for k in ["yahei", "hei", "song", "cjk", "noto", "wqy", "pingfang"]):
+                chosen = f.name
+                break
+
+    if chosen is None:
+        chosen = "DejaVu Sans"
+        print("[警告] 未找到系统中文字体，图表中文可能显示为方框。Linux请安装：sudo apt-get install -y fonts-wqy-microhei fonts-noto-cjk")
+
+    matplotlib.rcParams["font.sans-serif"] = [chosen, "DejaVu Sans"]
+    matplotlib.rcParams["axes.unicode_minus"] = False
+    matplotlib.rcParams["figure.facecolor"] = "white"
+    print(f"[字体] 当前使用中文字体: {chosen}")
+    return chosen
+
+CHINESE_FONT = setup_chinese_font()
 
 
 C_NAVY, C_BLUE, C_LBLUE = "#1F3864", "#2E75B6", "#9DC3E6"
@@ -134,18 +164,19 @@ def fig_tree(d: pd.DataFrame, name: str, idx: int = -1) -> plt.Figure:
     ax.axis("off")
 
     def box(x, y, w, h, title, value="", sub="", fc="#EAF1F8", ec=C_BLUE, fs=11):
-        ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.02,rounding_size=0.12",
+        ax.add_patch(FancyBboxPatch((x, y), w, h,
+                                    boxstyle="round,pad=0.02,rounding_size=0.12",
                                     linewidth=1.4, edgecolor=ec, facecolor=fc, zorder=3))
         cx = x + w / 2
+        # 注意：不传 fontfamily，统一使用 rcParams 里的中文字体
         ax.text(cx, y - 0.26, title, ha="center", va="top", fontsize=fs - 1,
-                color=C_NAVY, fontweight="bold", zorder=4, fontfamily="Microsoft YaHei")
+                color=C_NAVY, fontweight="bold", zorder=4)
         if value:
             ax.text(cx, y + h * 0.40, value, ha="center", va="center", fontsize=fs + 4,
-                    color=C_NAVY, fontweight="bold", zorder=4, fontfamily="Microsoft YaHei")
+                    color=C_NAVY, fontweight="bold", zorder=4)
         if sub:
             ax.text(cx, y + 0.12, sub, ha="center", va="bottom", fontsize=fs - 2.5,
-                    color=C_GREY, zorder=4, fontfamily="Microsoft YaHei")
-
+                    color=C_GREY, zorder=4)
 
     def arrow(p1, p2):
         ax.add_patch(FancyArrowPatch(p1, p2, arrowstyle="-|>", mutation_scale=13,
@@ -164,9 +195,11 @@ def fig_tree(d: pd.DataFrame, name: str, idx: int = -1) -> plt.Figure:
 
     # 左侧公式框
     dx, dw, dh = 0.45, 3.90, 1.15
-    details = [("净利润 ÷ 营业收入", "每 100 元收入留下多少利润"),
-               ("营业收入 ÷ 平均总资产", "1 元资产一年做多少收入"),
-               ("平均总资产 ÷ 平均净资产", "1 元自有资金撬动多少资产")]
+    details = [
+        ("净利润 ÷ 营业收入", "每 100 元收入留下多少利润"),
+        ("营业收入 ÷ 平均总资产", "1 元资产一年做多少收入"),
+        ("平均总资产 ÷ 平均净资产", "1 元自有资金撬动多少资产"),
+    ]
     for i, (f, note) in enumerate(details):
         y = ys[i] + (fh - dh) / 2
         box(dx, y, dw, dh, f, note, fc="white", ec="#B4C6E7", fs=10)
@@ -178,10 +211,10 @@ def fig_tree(d: pd.DataFrame, name: str, idx: int = -1) -> plt.Figure:
     for i in range(2):
         y = ys[i] + (ys[i + 1] - ys[i] - fh) / 2
         ax.text(fx + fw / 2, y, "×", ha="center", va="center", fontsize=15,
-                color="#8EA9C1", zorder=5, **font_kw)
+                color="#8EA9C1", zorder=5)
 
     ax.set_title(f"{name} 杜邦分析分解图 · {year_label}", fontsize=15,
-                 fontweight="bold", color=C_NAVY, loc="left", pad=10, **font_kw)
+                 fontweight="bold", color=C_NAVY, loc="left", pad=10)
     fig.subplots_adjust(left=0.05, right=0.98, top=0.92, bottom=0.05)
     return fig
 
