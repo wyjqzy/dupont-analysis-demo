@@ -78,13 +78,6 @@ st.set_page_config(page_title="上市公司杜邦分析可视化", page_icon="�
 def load_data(code: str, start_year: int) -> pd.DataFrame:
     import akshare as ak
 
-    def pick(keys):
-        for c in raw.columns:
-            cs = str(c)
-            if all(k in cs for k in keys):
-                return c
-        return None
-
     try:
         raw = ak.stock_financial_analysis_indicator(symbol=code, start_year=str(start_year))
     except TypeError:
@@ -94,34 +87,55 @@ def load_data(code: str, start_year: int) -> pd.DataFrame:
     df["日期"] = pd.to_datetime(df["日期"], errors="coerce")
     df = df[df["日期"].dt.month == 12]
 
+    def pick(keys, exclude=()):
+        cols = [str(c) for c in df.columns]
+        # 1. 精确匹配优先
+        for k in keys:
+            if k in cols:
+                return k
+        # 2. 包含匹配，排除干扰列
+        for c in cols:
+            if all(k in c for k in keys) and not any(bad in c for bad in exclude):
+                return c
+        return None
+
     colmap = {
         "日期": "日期",
-        "npm": pick(["销售净利率"]),
-        "tat": pick(["总资产周转率"]),
-        "roe_report": pick(["净资产收益率"]),
-        "debt_ratio": pick(["资产负债率"]),
-        "assets": pick(["总资产"]),
+        "npm": pick(["销售净利率"], exclude=["增长", "同比"]),
+        "tat": pick(["总资产周转率"], exclude=["增长", "同比"]),
+        "roe_report": pick(["净资产收益率"], exclude=["增长", "同比"]),
+        "debt_ratio": pick(["资产负债率"], exclude=["增长", "同比"]),
+        "assets": pick(["总资产(元)", "总资产"], exclude=["增长", "同比", "周转", "报酬", "利润"]),
     }
     colmap = {k: v for k, v in colmap.items() if v is not None}
     df = df[list(colmap.values())].rename(columns={v: k for k, v in colmap.items()})
 
     for c in df.columns:
         if c != "日期":
+            df[c] = (
+                df[c]
+                .astype(str)
+                .str.replace(",", "", regex=False)
+                .str.replace("元", "", regex=False)
+            )
             df[c] = pd.to_numeric(df[c], errors="coerce")
+
     df = df.dropna(subset=["npm", "tat", "roe_report", "debt_ratio", "assets"])
     df["year"] = df["日期"].dt.year
     return df.sort_values("year").reset_index(drop=True)
-
 
 
 @st.cache_data(show_spinner=False, ttl=3600)
 def get_company_name(code: str) -> str:
     try:
         import akshare as ak
-        info = ak.stock_individual_info_em(symbol=code)
-        row = info[info["item"] == "股票简称"]
-        if len(row):
-            return str(row["value"].iloc[0])
+        if code.startswith(("6", "9")):
+            symbol = f"{code}.SH"
+        else:
+            symbol = f"{code}.SZ"
+        raw = ak.stock_financial_analysis_indicator_em(symbol=symbol, indicator="按报告期")
+        if len(raw):
+            return str(raw["SECURITY_NAME_ABBR"].iloc[0]).strip()
     except Exception:
         pass
     return code
